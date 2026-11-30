@@ -1,152 +1,23 @@
 # CU-BEMS Probabilistic Building Energy Forecasting
 
-Reproducibility repository for the manuscript:
+Reproducibility materials for **Probabilistic Operational Intelligence for Building Energy Management: Multi-Horizon Forecasting, Candidate Anomaly Screening, and Few-Shot Transfer Learning**.
 
-**An Explainable Probabilistic Deep Learning Framework for Building Energy
-Forecasting: Multi Horizon Prediction, Anomaly Detection, and Few Shot Transfer
-Learning**
+**Start with [the revised workflow](pipeline/README.md).** This workflow uses completed-hour building measurements and calendar features; the three weather input slots are inactive. It compares models on matched forecast origins and evaluates Floor 4 adaptation with separate labeled validation. "Few-shot" refers to the adaptation windows, not the total labeled target history.
 
-This repository contains the analysis notebook, reusable helper code, saved
-metrics, and figure artifacts used for the CU-BEMS building energy forecasting
-study. The workflow benchmarks probabilistic LSTM, CNN-LSTM, and Transformer
-models; selects a CNN-LSTM champion; extends it to multi-horizon quantile
-forecasting; screens candidate operational anomalies with prediction intervals;
-uses SHAP for local and global explanation; and evaluates strict few-shot
-cross-floor transfer from Floor 6 to Floor 4.
+| Result | Revised evidence |
+| --- | --- |
+| Floor 6 one-step benchmark (1,699 test hours, five seeds per neural model) | [Five-seed scores](outputs/revision/r12_audit/one_step_summary.csv) and [saved predictions](outputs/revision/r12_audit/one_step) |
+| Matched 1, 3, 6, 12, and 24 h forecasts (1,676 origins) | [Four-model comparison](outputs/revision/r13_audit/matched_scores.csv) and [interval tail misses](outputs/revision/r22_audit/tail_misses.csv) |
+| Floor 6 screening (154 flagged hours in 110 episodes) | [Volume and counts](outputs/revision/r14_audit/screening_review_volume.json), [local upper-bound attribution](outputs/revision/r23_audit/verified_case.json), and [global median SHAP](outputs/revision/r16_audit/global_median_shap.npz) |
+| Floor 4 adaptation (40 pairs on 1,953 common test hours) | [Paired RMSE and confidence intervals](outputs/revision/r25_audit/floor4_budget_paired_rmse.csv), [coverage, width, and pinball loss](outputs/revision/r15_audit/floor4_interval_by_budget.csv), and [screening volume](outputs/revision/r21_audit/floor4_screening_by_budget.csv) |
+| Figures and forecast-time audit | [Manuscript artwork](outputs/revision/figures), [input availability audit](outputs/revision/r12_audit/input_audit.json), and [transfer audit](outputs/revision/r24_audit/audit.json) |
 
-## Repository Contents
-
-```text
-CU-BEMS-Probabilistic-Building-Energy-Forecasting/
-├── data/
-│   ├── README.md
-│   └── raw/                         # CU-BEMS Floor1-Floor7 CSVs via Git LFS
-├── notebooks/
-│   └── cu_bems_probabilistic_building_energy_forecasting.ipynb
-├── outputs/
-│   ├── figures/                     # saved analysis figures
-│   ├── figures/manuscript/          # final manuscript and composite figures
-│   ├── metrics/                     # saved CSV metrics used in tables
-│   └── README.md
-├── scripts/
-│   └── run_few_shot_protocol_search.py
-├── src/
-│   └── utils.py
-├── requirements.txt
-└── README.md
-```
+On Floor 6, the one-step CNN-LSTM has mean RMSE of 4.041 kWh and empirical coverage of 90.81% for a nominal 90% interval. Floor 4 transfer improves mean RMSE and mean pinball loss at each budget but reduces interval coverage and increases screening flags. A flag is an interval exceedance, not a confirmed fault. Live deployment and operator outcomes were not evaluated.
 
 ## Data
 
-The study uses the CU-BEMS dataset collected from Chamchuri 5 at Chulalongkorn
-University. The raw floor-level CSV files are tracked in `data/raw/` with Git
-LFS. If the CSV files do not download automatically after cloning, run:
+The original [CU-BEMS dataset paper](https://doi.org/10.1038/s41597-020-00582-3) describes data collected at Chamchuri 5, Chulalongkorn University. The raw floor files are tracked with Git LFS. See [data/README.md](data/README.md) for provenance.
 
-```bash
-git lfs install
-git lfs pull
-```
+## Earlier analysis
 
-Dataset citation:
-
-Pipattanasomporn, M. et al. CU-BEMS, smart building electricity consumption and
-indoor environmental sensor datasets. *Scientific Data* 7, 241 (2020).
-https://doi.org/10.1038/s41597-020-00582-3
-
-## Environment
-
-The original profiling was performed on an Apple M1 system with 8 GB unified
-memory using TensorFlow-Metal and Metal Performance Shaders acceleration. The
-code also runs on CPU or standard TensorFlow GPU environments, although timing
-results will be hardware dependent.
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-## Reproducing the Analysis
-
-Run the main notebook from the repository root:
-
-```bash
-jupyter lab notebooks/cu_bems_probabilistic_building_energy_forecasting.ipynb
-```
-
-The strict few-shot transfer search is intentionally separated into a script
-because it is computationally expensive:
-
-```bash
-python scripts/run_few_shot_protocol_search.py
-```
-
-Saved outputs are already provided for reproducibility checks:
-
-- `outputs/metrics/probabilistic_one_step_five_seed_summary.csv`
-- `outputs/metrics/probabilistic_one_step_five_seed_per_seed.csv`
-- `outputs/metrics/probabilistic_multi_horizon_metrics.csv`
-- `outputs/metrics/probabilistic_anomalies_summary.csv`
-- `outputs/metrics/strict_best_recipe_test_summary.csv`
-- `outputs/metrics/strict_best_recipe_per_window_test.csv`
-- `outputs/metrics/compute_profiling.csv`
-
-## Manuscript-Aligned Results
-
-### One-step benchmark on Floor 6
-
-The final manuscript reports the neural models as mean (SD) over five fixed
-architecture random-seed runs. Zero-training baselines are reported separately
-in `outputs/metrics/zero_training_baselines.csv`.
-
-| Model | Mean pinball loss (kWh) | RMSE (kWh) | MAE (kWh) | R-squared | CV(RMSE) (%) | PICP (%) | MPIW (kWh) |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| LSTM | 0.613 (0.026) | 3.982 (0.148) | 2.293 (0.108) | 0.9830 (0.0013) | 17.91 (0.67) | 86.66 (1.00) | 8.42 (0.52) |
-| CNN-LSTM | 0.561 (0.021) | 3.753 (0.198) | 2.062 (0.079) | 0.9849 (0.0016) | 16.88 (0.89) | 90.09 (0.81) | 9.36 (0.47) |
-| Transformer | 0.813 (0.145) | 4.814 (0.883) | 2.945 (0.557) | 0.9746 (0.0094) | 21.66 (3.97) | 95.74 (2.30) | 17.33 (4.19) |
-
-### Multi-horizon CNN-LSTM forecasting
-
-| Horizon | RMSE (kWh) | MAE (kWh) | R-squared | PICP (%) | MPIW (kWh) |
-|---:|---:|---:|---:|---:|---:|
-| 1 h | 4.372 | 2.552 | 0.9794 | 95.29 | 15.67 |
-| 3 h | 4.535 | 2.752 | 0.9779 | 95.53 | 16.34 |
-| 6 h | 4.581 | 2.661 | 0.9774 | 95.47 | 17.14 |
-| 12 h | 5.910 | 2.961 | 0.9624 | 96.48 | 21.17 |
-| 24 h | 6.367 | 3.040 | 0.9561 | 96.42 | 22.25 |
-
-### Candidate anomaly screening
-
-The q05 to q95 interval rule identified 132 candidate operational anomalies in
-the Floor 6 test period. These are review candidates, not confirmed faults.
-The supporting summary is in
-`outputs/metrics/probabilistic_anomalies_summary.csv`.
-
-### Strict few-shot transfer from Floor 6 to Floor 4
-
-The strict transfer experiment evaluates ten non-overlapping Floor 4 windows
-for each labeled-data budget and compares scratch training with transfer
-initialization from the Floor 6 CNN-LSTM champion.
-
-| Training budget | Windows | Scratch RMSE mean (kWh) | Transfer RMSE mean (kWh) | Paired improvement mean (kWh) |
-|---|---:|---:|---:|---:|
-| 1 day | 10 | 35.12 | 24.45 | 10.67 |
-| 3 days | 10 | 41.12 | 21.38 | 19.74 |
-| 7 days | 10 | 36.17 | 18.17 | 18.01 |
-| 14 days | 10 | 26.71 | 17.17 | 9.54 |
-| All windows | 40 | 34.78 | 20.29 | 14.49 |
-
-## Notes on Scope
-
-The repository is intended to support manuscript reproducibility. It does not
-claim that interval exceedances are confirmed equipment faults, and the SHAP
-analysis explains the total-load model rather than separate end-use channels.
-Raw CU-BEMS AC, lighting, and plug-load channels are available in the floor CSV
-files for post-hoc operational review and future channel-level modeling.
-
-## License and Attribution
-
-The CU-BEMS dataset is distributed by its original authors under the terms
-stated with the dataset publication. Please cite the CU-BEMS Scientific Data
-paper when using the data. Code and derived analysis artifacts in this
-repository are provided for research reproducibility.
+The notebook in `notebooks/` and the files under `outputs/metrics/` and `outputs/figures/` are historical and do not support the revised manuscript's numbers. The [prior repository snapshot](https://github.com/mnikoopayan/CU-BEMS-Probabilistic-Building-Energy-Forecasting/tree/c8d28f3d7873f6c45811abe885daa45f6d1d03ad) also preserves the earlier training script and README. Use `outputs/revision/` for the current results.

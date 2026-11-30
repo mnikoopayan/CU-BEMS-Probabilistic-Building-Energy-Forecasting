@@ -1,0 +1,247 @@
+{
+  "submitted_runner_sha256": "77a1868da93a6b91db22a9cdb9cd22d9735c55240b727a63f4fc9e1ba2c1ad93",
+  "submitted_checkpoint": {
+    "path": "notebooks/hyperparameter_tuning/cnn_lstm_tuning_quantile/trial_09/checkpoint.weights.h5",
+    "sha256": "7e66979db05f4bf501361ca34a455a02a9d888c32dc166d686a3ae8027f8ac57",
+    "trial_id": "09",
+    "best_step_zero_based": 23,
+    "val_loss": 0.0054339878261089325,
+    "saved_final_model_sha256": "54f24367d276342352d15e8b7bb60b6f0c5c81687ed931db897737ed31ccba86"
+  },
+  "source_feature_order": [
+    "Hour_sin",
+    "Hour_cos",
+    "DayOfWeek_sin",
+    "DayOfWeek_cos",
+    "Month_sin",
+    "Month_cos",
+    "WeekOfYear_sin",
+    "WeekOfYear_cos",
+    "IsWeekend",
+    "IsHoliday",
+    "Outdoor_Temp",
+    "Outdoor_RH",
+    "Outdoor_WindSpeed",
+    "Indoor_Temp_Avg",
+    "Indoor_RH_Avg",
+    "Indoor_Lux_Avg",
+    "Indoor_Temp_mask",
+    "Indoor_RH_mask",
+    "Indoor_Lux_mask",
+    "Total_kWh"
+  ],
+  "submitted_floor4_feature_order": [
+    "Hour_sin",
+    "Hour_cos",
+    "DayOfWeek_sin",
+    "DayOfWeek_cos",
+    "Month_sin",
+    "Month_cos",
+    "WeekOfYear_sin",
+    "WeekOfYear_cos",
+    "IsWeekend",
+    "IsHoliday",
+    "Indoor_Temp_mask",
+    "Indoor_RH_mask",
+    "Indoor_Lux_mask",
+    "Outdoor_Temp",
+    "Outdoor_RH",
+    "Outdoor_WindSpeed",
+    "Indoor_Temp_Avg",
+    "Indoor_RH_Avg",
+    "Indoor_Lux_Avg",
+    "Total_kWh"
+  ],
+  "mismatched_positions_one_based": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "selection": {
+    "criterion": "minimum mean transfer validation RMSE per stage",
+    "candidate_test_rmse_computed": true,
+    "test_used_by_ranking_code": false,
+    "retrospective_manual_access_verified": false,
+    "stage_winners": [
+      {
+        "stage": "stage1_preprocess",
+        "winner": "family_standard",
+        "validation_rmse": 27.751697299357545
+      },
+      {
+        "stage": "stage2_fine_tuning",
+        "winner": "last_two_blocks",
+        "validation_rmse": 21.608605241471206
+      },
+      {
+        "stage": "stage3_optimization",
+        "winner": "small_batch_longer_patience",
+        "validation_rmse": 21.43620616394658
+      },
+      {
+        "stage": "stage4_loss_alignment",
+        "winner": "weighted_median_quantile",
+        "validation_rmse": 21.245871007904427
+      }
+    ],
+    "selection_training_targets_counting_windows": 1224,
+    "distinct_selection_training_targets": 1182,
+    "distinct_selection_training_load_hours_including_context": 1302
+  },
+  "floor4_splits": {
+    "train": {
+      "hours": 9223,
+      "first_hour": "2018-07-01 00:00:00",
+      "first_target": "2018-07-02 00:00:00",
+      "last_hour": "2019-07-20 06:00:00",
+      "targets": 9199
+    },
+    "validation": {
+      "hours": 1976,
+      "first_hour": "2019-07-20 07:00:00",
+      "first_target": "2019-07-21 07:00:00",
+      "last_hour": "2019-10-10 14:00:00",
+      "targets": 1952
+    },
+    "test": {
+      "hours": 1977,
+      "first_hour": "2019-10-10 15:00:00",
+      "first_target": "2019-10-11 15:00:00",
+      "last_hour": "2019-12-31 23:00:00",
+      "targets": 1953
+    }
+  },
+  "floor4_starts": {
+    "1": [
+      776,
+      828,
+      1134,
+      1552,
+      2096,
+      3859,
+      3911,
+      4183,
+      4646,
+      5601
+    ],
+    "3": [
+      132,
+      606,
+      1379,
+      1845,
+      2124,
+      2243,
+      4973,
+      5164,
+      5753,
+      7537
+    ],
+    "7": [
+      1665,
+      1964,
+      2400,
+      2630,
+      3395,
+      3812,
+      4311,
+      6392,
+      7613,
+      8283
+    ],
+    "14": [
+      636,
+      1595,
+      2864,
+      3411,
+      4026,
+      4577,
+      5298,
+      7563,
+      7974,
+      8364
+    ]
+  },
+  "supervision": {
+    "1": {
+      "adaptation_targets": 24,
+      "adaptation_context_hours": 24,
+      "fit_and_early_stopping_targets": 1976,
+      "targets_with_recipe_search_min": 3134,
+      "targets_with_recipe_search_max": 3158,
+      "load_hours_with_context_and_search_min": 3278,
+      "load_hours_with_context_and_search_max": 3326
+    },
+    "3": {
+      "adaptation_targets": 72,
+      "adaptation_context_hours": 24,
+      "fit_and_early_stopping_targets": 2024,
+      "targets_with_recipe_search_min": 3134,
+      "targets_with_recipe_search_max": 3206,
+      "load_hours_with_context_and_search_min": 3278,
+      "load_hours_with_context_and_search_max": 3374
+    },
+    "7": {
+      "adaptation_targets": 168,
+      "adaptation_context_hours": 24,
+      "fit_and_early_stopping_targets": 2120,
+      "targets_with_recipe_search_min": 3134,
+      "targets_with_recipe_search_max": 3302,
+      "load_hours_with_context_and_search_min": 3278,
+      "load_hours_with_context_and_search_max": 3470
+    },
+    "14": {
+      "adaptation_targets": 336,
+      "adaptation_context_hours": 24,
+      "fit_and_early_stopping_targets": 2288,
+      "targets_with_recipe_search_min": 3134,
+      "targets_with_recipe_search_max": 3470,
+      "load_hours_with_context_and_search_min": 3278,
+      "load_hours_with_context_and_search_max": 3638
+    }
+  },
+  "revised_source": {
+    "architecture": "CNN-LSTM",
+    "floor": 6,
+    "seed": 42,
+    "lookback": 24,
+    "weather_policy": "constant_zero",
+    "feature_scaling": "train_minmax",
+    "target_scaling": "train_minmax",
+    "feature_order": [
+      "Hour_sin",
+      "Hour_cos",
+      "DayOfWeek_sin",
+      "DayOfWeek_cos",
+      "Month_sin",
+      "Month_cos",
+      "WeekOfYear_sin",
+      "WeekOfYear_cos",
+      "IsWeekend",
+      "IsHoliday",
+      "Outdoor_Temp",
+      "Outdoor_RH",
+      "Outdoor_WindSpeed",
+      "Indoor_Temp_Avg",
+      "Indoor_RH_Avg",
+      "Indoor_Lux_Avg",
+      "Indoor_Temp_mask",
+      "Indoor_RH_mask",
+      "Indoor_Lux_mask",
+      "Total_kWh"
+    ],
+    "checkpoint_sha256": "29fd9dd5217122e5a3e0b8d52cd7cc6682e6e80e6afceb04fba6d8ac1886ad4c",
+    "hyperparameters": {
+      "filters": 96,
+      "lstm_units_1": 200,
+      "lstm_units_2": 100,
+      "dropout": 0.4,
+      "learning_rate": 0.001
+    }
+  }
+}

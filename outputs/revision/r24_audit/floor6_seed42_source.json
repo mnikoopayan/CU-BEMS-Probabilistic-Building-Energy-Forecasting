@@ -1,0 +1,39 @@
+{
+  "architecture": "CNN-LSTM",
+  "floor": 6,
+  "seed": 42,
+  "lookback": 24,
+  "weather_policy": "constant_zero",
+  "feature_scaling": "train_minmax",
+  "target_scaling": "train_minmax",
+  "feature_order": [
+    "Hour_sin",
+    "Hour_cos",
+    "DayOfWeek_sin",
+    "DayOfWeek_cos",
+    "Month_sin",
+    "Month_cos",
+    "WeekOfYear_sin",
+    "WeekOfYear_cos",
+    "IsWeekend",
+    "IsHoliday",
+    "Outdoor_Temp",
+    "Outdoor_RH",
+    "Outdoor_WindSpeed",
+    "Indoor_Temp_Avg",
+    "Indoor_RH_Avg",
+    "Indoor_Lux_Avg",
+    "Indoor_Temp_mask",
+    "Indoor_RH_mask",
+    "Indoor_Lux_mask",
+    "Total_kWh"
+  ],
+  "checkpoint_sha256": "29fd9dd5217122e5a3e0b8d52cd7cc6682e6e80e6afceb04fba6d8ac1886ad4c",
+  "hyperparameters": {
+    "filters": 96,
+    "lstm_units_1": 200,
+    "lstm_units_2": 100,
+    "dropout": 0.4,
+    "learning_rate": 0.001
+  }
+}

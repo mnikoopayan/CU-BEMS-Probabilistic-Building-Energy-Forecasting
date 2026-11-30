@@ -1,5 +1,9 @@
 # Output Artifacts
 
+For the current manuscript, use [outputs/revision](revision/) and the [revised
+workflow](../pipeline/README.md). The folders listed below describe the earlier
+analysis, retained for provenance.
+
 This directory contains saved outputs used to verify the manuscript tables and
 figures without rerunning every model.
 

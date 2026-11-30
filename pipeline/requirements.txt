@@ -1,0 +1,9 @@
+-r verify-requirements.txt
+tensorflow==2.16.2
+keras==3.13.2
+shap==0.46.0
+matplotlib==3.10.7
+pillow==11.3.0
+meteostat==1.6.8
+certifi==2025.7.14
+setuptools==80.9.0

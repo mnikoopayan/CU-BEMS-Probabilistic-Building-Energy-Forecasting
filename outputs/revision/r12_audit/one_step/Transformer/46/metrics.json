@@ -1,0 +1,16 @@
+[
+  {
+    "Model": "Transformer",
+    "Seed": 46,
+    "Mean Pinball Loss (kWh)": 0.6466148280452125,
+    "RMSE (kWh)": 3.9541464514628037,
+    "MAE (kWh)": 2.2658539618767013,
+    "R-squared": 0.9832944786443846,
+    "CV(RMSE) (%)": 17.787435560398198,
+    "PICP (%)": 90.64155385520894,
+    "MPIW (kWh)": 12.77166748046875,
+    "Epochs": 36,
+    "Inference Time (s)": 1.1970815000022412,
+    "Input policy": "BEMS and calendar, constant weather slots"
+  }
+]

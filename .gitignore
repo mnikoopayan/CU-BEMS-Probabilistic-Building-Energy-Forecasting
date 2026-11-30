@@ -8,3 +8,4 @@ __pycache__/
 notebooks/hyperparameter_tuning/
 outputs/models/
 data/processed/
+runs/

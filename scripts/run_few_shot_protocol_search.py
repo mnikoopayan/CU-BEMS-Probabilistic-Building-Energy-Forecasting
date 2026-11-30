@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
-"""Targeted strict/practical few-shot transfer-learning recipe search."""
+"""Validation-only recipe selection and separately locked Floor 4 evaluation."""
 
 from __future__ import annotations
 
-import os
-import ssl
+import argparse
+from hashlib import sha256
+import json
 import sys
 import warnings
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from zlib import adler32
 
-import certifi
-import setuptools
-import keras_tuner as kt
 import numpy as np
 import pandas as pd
+import setuptools  # Provides distutils for the archived TensorFlow runtime.
 import tensorflow as tf
-from meteostat import Base, Hourly, Point
 from sklearn.metrics import mean_squared_error
 from sklearn.preprocessing import MinMaxScaler, RobustScaler, StandardScaler
 from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
@@ -30,25 +28,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-os.chdir(PROJECT_ROOT)
-os.environ["SSL_CERT_FILE"] = certifi.where()
-ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=certifi.where())
-Base.cache_dir = str((PROJECT_ROOT / ".meteostat").resolve())
-Path(Base.cache_dir).mkdir(parents=True, exist_ok=True)
-os.environ.setdefault("MPLCONFIGDIR", str(PROJECT_ROOT / ".mplconfig"))
-os.environ.setdefault("XDG_CACHE_HOME", str(PROJECT_ROOT / ".cache"))
-
 from src.utils import (  # noqa: E402
     build_weighted_quantile_loss,
     enable_mps_acceleration,
     quantile_loss,
-    save_metrics,
     t_confidence_interval_half_width,
 )
 
 
-WEATHER_LOCATION = Point(13.7563, 100.5018)
-HYPERPARAMETER_TUNING_DIR = (PROJECT_ROOT / "notebooks" / "hyperparameter_tuning").resolve()
 TIME_STEPS = 24
 FINAL_TRAINING_DAYS = [1, 3, 7, 14]
 SELECTION_TRAINING_DAYS = [3, 14]
@@ -84,7 +71,11 @@ CONTINUOUS_COLUMNS = [
     "Indoor_Lux_Avg",
     "Total_kWh",
 ]
-FEATURE_COLUMNS = CYCLICAL_COLUMNS + BINARY_COLUMNS + CONTINUOUS_COLUMNS
+WEATHER_COLUMNS = CONTINUOUS_COLUMNS[:3]
+FEATURE_COLUMNS = (
+    CYCLICAL_COLUMNS + BINARY_COLUMNS[:2] + CONTINUOUS_COLUMNS[:-1]
+    + BINARY_COLUMNS[2:] + CONTINUOUS_COLUMNS[-1:]
+)
 TARGET_COLUMN = "Total_kWh"
 
 WEIGHTED_MEDIAN_LOSS = build_weighted_quantile_loss(
@@ -202,45 +193,23 @@ def aggregate_hourly_sensor_mean(df_floor: pd.DataFrame, sensor_columns: list[st
     return pd.Series(aggregated, index=hourly_sensor_frame.index, name=feature_name)
 
 
-def fetch_hourly_weather(hourly_index: pd.DatetimeIndex) -> pd.DataFrame:
-    weather_df = Hourly(
-        WEATHER_LOCATION,
-        hourly_index.min().to_pydatetime(),
-        hourly_index.max().to_pydatetime(),
-    ).fetch()
-
-    weather_columns = ["temp", "rhum", "wspd"]
-    weather_df = weather_df[weather_columns].copy()
-    if getattr(weather_df.index, "tz", None) is not None:
-        weather_df.index = weather_df.index.tz_convert("Asia/Bangkok").tz_localize(None)
-
-    weather_df = weather_df.reindex(hourly_index)
-    weather_df = weather_df.interpolate(method="time").ffill().bfill()
-    weather_df.rename(
-        columns={
-            "temp": "Outdoor_Temp",
-            "rhum": "Outdoor_RH",
-            "wspd": "Outdoor_WindSpeed",
-        },
-        inplace=True,
-    )
-    return weather_df
-
-
 def build_hourly_floor_dataframe(raw_floor_df: pd.DataFrame) -> pd.DataFrame:
     df_floor = raw_floor_df.copy()
-    df_floor["Date"] = pd.to_datetime(df_floor["Date"])
+    df_floor["Date"] = pd.to_datetime(df_floor["Date"], format="mixed")
     df_floor.set_index("Date", inplace=True)
+    if not df_floor.index.is_monotonic_increasing or not df_floor.index.is_unique:
+        raise ValueError("Expected unique, chronological BEMS records")
 
     energy_columns = [col for col in df_floor.columns if col.endswith("(kW)")]
     df_energy = df_floor[energy_columns].copy()
     df_energy.ffill(inplace=True)
-    df_energy.bfill(inplace=True)
+    if df_energy.isna().any().any():
+        raise ValueError("Power data require an unavailable past reading")
     df_energy["Total_kW"] = df_energy.sum(axis=1)
     df_hourly = df_energy[["Total_kW"]].resample("h").mean()
     df_hourly.rename(columns={"Total_kW": "Total_kWh"}, inplace=True)
 
-    weather_df = fetch_hourly_weather(df_hourly.index)
+    df_hourly[WEATHER_COLUMNS] = 0.0
 
     indoor_temp_columns = [col for col in df_floor.columns if col.endswith("(degC)")]
     indoor_rh_columns = [col for col in df_floor.columns if col.endswith("(RH%)")]
@@ -263,7 +232,6 @@ def build_hourly_floor_dataframe(raw_floor_df: pd.DataFrame) -> pd.DataFrame:
     indoor_features_df["Indoor_RH_Avg"] = indoor_features_df["Indoor_RH_Avg"].fillna(0.0)
     indoor_features_df["Indoor_Lux_Avg"] = indoor_features_df["Indoor_Lux_Avg"].fillna(0.0)
 
-    df_hourly = df_hourly.join(weather_df, how="left")
     df_hourly = df_hourly.join(indoor_features_df, how="left")
     return df_hourly
 
@@ -284,28 +252,25 @@ def encode_cyclical(df: pd.DataFrame, col: str, max_val: int) -> pd.DataFrame:
     return df
 
 
-def apply_feature_engineering(
-    train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: pd.DataFrame, holidays: pd.DatetimeIndex
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    train_df = create_features(train_df)
-    val_df = create_features(val_df)
-    test_df = create_features(test_df)
+def engineer_block(df: pd.DataFrame, holidays: pd.DatetimeIndex) -> pd.DataFrame:
+    frame = create_features(df)
+    frame["IsHoliday"] = frame.index.normalize().isin(holidays).astype(int)
+    encode_cyclical(frame, "Hour", 24)
+    encode_cyclical(frame, "DayOfWeek", 7)
+    encode_cyclical(frame, "Month", 12)
+    encode_cyclical(frame, "WeekOfYear", 52)
+    return frame
 
-    for frame in (train_df, val_df, test_df):
-        frame["IsHoliday"] = frame.index.normalize().isin(holidays).astype(int)
-        encode_cyclical(frame, "Hour", 24)
-        encode_cyclical(frame, "DayOfWeek", 7)
-        encode_cyclical(frame, "Month", 12)
-        encode_cyclical(frame, "WeekOfYear", 52)
 
-    return train_df, val_df, test_df
+def apply_feature_engineering(train_df, val_df, test_df, holidays):
+    return tuple(engineer_block(frame, holidays) for frame in (train_df, val_df, test_df))
 
 
 def sample_non_overlapping_window_starts(
     num_sequences: int, window_size: int, n_windows: int, seed: int
 ) -> list[int]:
-    effective_span = window_size + TIME_STEPS - 1
-    if effective_span > num_sequences + TIME_STEPS - 1:
+    effective_span = window_size + TIME_STEPS
+    if window_size > num_sequences:
         raise ValueError("Requested window is larger than the available number of sequences.")
 
     rng = np.random.default_rng(seed)
@@ -361,79 +326,41 @@ def prepare_window_splits(
     preprocess_spec: PreprocessSpec,
     train_window_df: pd.DataFrame,
     val_df: pd.DataFrame,
-    test_df: pd.DataFrame,
+    test_df: pd.DataFrame | None = None,
     train_pool_df: pd.DataFrame | None = None,
 ):
     feature_scaler = fit_feature_scaler(preprocess_spec, train_window_df, train_pool_df=train_pool_df)
     target_scaler = MinMaxScaler()
     target_scaler.fit(train_window_df[[TARGET_COLUMN]])
 
-    X_train = transform_feature_frame(train_window_df, preprocess_spec, feature_scaler)
-    y_train = target_scaler.transform(train_window_df[[TARGET_COLUMN]]).ravel()
-
-    X_val = transform_feature_frame(val_df, preprocess_spec, feature_scaler)
-    y_val = target_scaler.transform(val_df[[TARGET_COLUMN]]).ravel()
-
-    X_test = transform_feature_frame(test_df, preprocess_spec, feature_scaler)
-    y_test = target_scaler.transform(test_df[[TARGET_COLUMN]]).ravel()
-
-    X_train_seq, y_train_seq = create_sequences(X_train, y_train, TIME_STEPS)
-    X_val_seq, y_val_seq = create_sequences(X_val, y_val, TIME_STEPS)
-    X_test_seq, y_test_seq = create_sequences(X_test, y_test, TIME_STEPS)
-    return X_train_seq, y_train_seq, X_val_seq, y_val_seq, X_test_seq, y_test_seq, target_scaler
+    frames = (train_window_df, val_df) if test_df is None else (train_window_df, val_df, test_df)
+    arrays = []
+    for frame in frames:
+        x = transform_feature_frame(frame, preprocess_spec, feature_scaler)
+        y = target_scaler.transform(frame[[TARGET_COLUMN]]).ravel()
+        arrays.extend(create_sequences(x, y, TIME_STEPS))
+    return (*arrays, target_scaler)
 
 
-class CNNLSTMHyperModel(kt.HyperModel):
-    def __init__(self, input_shape):
-        self.input_shape = input_shape
-
-    def build(self, hp):
-        model = Sequential(name="CNN_LSTM")
-        hp_filters = hp.Int("filters", min_value=64, max_value=128, step=32)
-        hp_lstm_units_1 = hp.Int("lstm_units_1", min_value=100, max_value=200, step=50)
-        hp_lstm_units_2 = hp.Int("lstm_units_2", min_value=50, max_value=150, step=50)
-        hp_dropout = hp.Float("dropout", min_value=0.2, max_value=0.4, step=0.1)
-        hp_learning_rate = hp.Choice("learning_rate", values=[1e-3, 5e-4])
-
-        model.add(
-            Conv1D(
-                filters=hp_filters,
-                kernel_size=3,
-                activation="relu",
-                input_shape=self.input_shape,
-                padding="same",
-            )
-        )
-        model.add(LSTM(units=hp_lstm_units_1, return_sequences=True))
-        model.add(Dropout(hp_dropout))
-        model.add(LSTM(units=hp_lstm_units_2, return_sequences=False))
-        model.add(Dropout(hp_dropout))
-        model.add(Dense(3, name="quantile_output"))
-        model.compile(optimizer=Adam(learning_rate=hp_learning_rate), loss=quantile_loss)
-        return model
-
-
-def load_source_champion(input_shape):
-    tuner = kt.BayesianOptimization(
-        CNNLSTMHyperModel(input_shape),
-        objective="val_loss",
-        max_trials=10,
-        executions_per_trial=1,
-        directory=str(HYPERPARAMETER_TUNING_DIR),
-        project_name="cnn_lstm_tuning_quantile",
-        overwrite=False,
-        seed=42,
+def load_source_champion(checkpoint: Path, manifest_path: Path):
+    manifest = json.loads(manifest_path.read_text())
+    if manifest["feature_order"] != FEATURE_COLUMNS:
+        raise ValueError("The source checkpoint feature order does not match Floor 4")
+    if (manifest["architecture"], manifest["floor"], manifest["lookback"], manifest["weather_policy"]) != (
+        "CNN-LSTM", 6, TIME_STEPS, "constant_zero",
+    ):
+        raise ValueError("Expected a Floor 6 weather-disabled one-step CNN-LSTM checkpoint")
+    if manifest["checkpoint_sha256"] != sha256(checkpoint.read_bytes()).hexdigest():
+        raise ValueError("Checkpoint digest does not match its source manifest")
+    # Rebuild the checked architecture and load only weights. This also works
+    # across Keras versions that differ in their serialized Dense config.
+    model = build_probabilistic_champion_cnn_lstm(
+        manifest["hyperparameters"], (TIME_STEPS, len(FEATURE_COLUMNS))
     )
-    best_hps = tuner.get_best_hyperparameters(num_trials=1)[0]
-    best_model = tuner.get_best_models(num_models=1)[0]
-    champion_params = {
-        "filters": best_hps.get("filters"),
-        "lstm_units_1": best_hps.get("lstm_units_1"),
-        "lstm_units_2": best_hps.get("lstm_units_2"),
-        "dropout": best_hps.get("dropout"),
-        "learning_rate": best_hps.get("learning_rate"),
-    }
-    return best_model, champion_params
+    model.load_weights(checkpoint)
+    if model.input_shape[1:] != (TIME_STEPS, len(FEATURE_COLUMNS)) or model.output_shape[-1] != 3:
+        raise ValueError("Source model input or output shape does not match the protocol")
+    return model, manifest["hyperparameters"], manifest["checkpoint_sha256"]
 
 
 def build_probabilistic_champion_cnn_lstm(champion_params: dict[str, float], input_shape):
@@ -654,8 +581,10 @@ def evaluate_recipe(
     champion_params,
     train_pool_df_f4,
     val_df_f4,
-    test_df_f4,
+    test_df_f4=None,
 ):
+    if eval_split not in ("val", "test") or (eval_split == "test") != (test_df_f4 is not None):
+        raise ValueError("Pass a test block only for locked test evaluation")
     per_window_records = []
     summary_records = []
     train_pool_sequence_count = len(train_pool_df_f4) - TIME_STEPS
@@ -678,7 +607,7 @@ def evaluate_recipe(
             end_idx = start_idx + budget_rows
             train_window_df = train_pool_df_f4.iloc[start_idx:end_idx].copy()
 
-            X_train, y_train, X_val, y_val, X_test, y_test, target_scaler = prepare_window_splits(
+            X_train, y_train, X_val, y_val, *held_out, target_scaler = prepare_window_splits(
                 preprocess_spec,
                 train_window_df,
                 val_df_f4,
@@ -716,11 +645,16 @@ def evaluate_recipe(
 
             scratch_val_rmse = compute_rmse(scratch_model, X_val, y_val, target_scaler)
             transfer_val_rmse = compute_rmse(transfer_model, X_val, y_val, target_scaler)
-            scratch_test_rmse = compute_rmse(scratch_model, X_test, y_test, target_scaler)
-            transfer_test_rmse = compute_rmse(transfer_model, X_test, y_test, target_scaler)
-
-            chosen_scratch_rmse = scratch_val_rmse if eval_split == "val" else scratch_test_rmse
-            chosen_transfer_rmse = transfer_val_rmse if eval_split == "val" else transfer_test_rmse
+            chosen_scratch_rmse, chosen_transfer_rmse = scratch_val_rmse, transfer_val_rmse
+            test_scores = {}
+            if eval_split == "test":
+                X_test, y_test = held_out
+                chosen_scratch_rmse = compute_rmse(scratch_model, X_test, y_test, target_scaler)
+                chosen_transfer_rmse = compute_rmse(transfer_model, X_test, y_test, target_scaler)
+                test_scores = {
+                    "Scratch Test RMSE (kWh)": chosen_scratch_rmse,
+                    "Transfer Test RMSE (kWh)": chosen_transfer_rmse,
+                }
 
             scratch_eval_rmses.append(chosen_scratch_rmse)
             transfer_eval_rmses.append(chosen_transfer_rmse)
@@ -739,8 +673,7 @@ def evaluate_recipe(
                     "Window Start": start_idx,
                     "Scratch Validation RMSE (kWh)": scratch_val_rmse,
                     "Transfer Validation RMSE (kWh)": transfer_val_rmse,
-                    "Scratch Test RMSE (kWh)": scratch_test_rmse,
-                    "Transfer Test RMSE (kWh)": transfer_test_rmse,
+                    **test_scores,
                     "Selected Scratch RMSE (kWh)": chosen_scratch_rmse,
                     "Selected Transfer RMSE (kWh)": chosen_transfer_rmse,
                     "Selected Improvement (kWh)": chosen_scratch_rmse - chosen_transfer_rmse,
@@ -796,6 +729,8 @@ def evaluate_recipe(
 
 def summarize_stage_candidate(stage_name: str, summary_df: pd.DataFrame) -> dict[str, object]:
     overall_row = summary_df.loc[summary_df["Training Days"] == "ALL"].iloc[0]
+    if overall_row["Evaluation Split"] != "val":
+        raise ValueError("Candidate selection requires validation scores")
     return {
         "Stage": stage_name,
         "Protocol": overall_row["Protocol"],
@@ -813,28 +748,23 @@ def summarize_stage_candidate(stage_name: str, summary_df: pd.DataFrame) -> dict
     }
 
 
-def main() -> None:
-    enable_mps_acceleration()
-    set_all_seeds(42)
+def load_floor4(*, include_test: bool):
+    raw_path = PROJECT_ROOT / "data" / "raw" / "Floor4.csv"
+    dates = pd.to_datetime(pd.read_csv(raw_path, usecols=["Date"])["Date"], format="mixed")
+    if not dates.is_monotonic_increasing or not dates.is_unique:
+        raise ValueError("Expected unique, chronological Floor 4 timestamps")
+    hours = pd.date_range(dates.iloc[0].floor("h"), dates.iloc[-1].floor("h"), freq="h")
+    train_end, val_end = int(len(hours) * .70), int(len(hours) * .85)
+    nrows = None if include_test else int(dates.searchsorted(hours[val_end]))
+    floor4 = pd.read_csv(raw_path, nrows=nrows)
+    hourly = build_hourly_floor_dataframe(floor4)
+    spans = [(0, train_end), (train_end, val_end)]
+    if include_test:
+        spans.append((val_end, len(hours)))
+    return tuple(engineer_block(hourly.iloc[a:b], HOLIDAYS) for a, b in spans)
 
-    source_model, champion_params = load_source_champion((TIME_STEPS, len(FEATURE_COLUMNS)))
 
-    floor4 = pd.read_csv(PROJECT_ROOT / "data" / "raw" / "Floor4.csv")
-    df_hourly_f4 = build_hourly_floor_dataframe(floor4)
-    n_total_f4 = len(df_hourly_f4)
-    train_end_idx_f4 = int(n_total_f4 * 0.70)
-    val_end_idx_f4 = int(n_total_f4 * 0.85)
-
-    train_pool_df_f4 = df_hourly_f4.iloc[:train_end_idx_f4].copy()
-    val_df_f4 = df_hourly_f4.iloc[train_end_idx_f4:val_end_idx_f4].copy()
-    test_df_f4 = df_hourly_f4.iloc[val_end_idx_f4:].copy()
-    train_pool_df_f4, val_df_f4, test_df_f4 = apply_feature_engineering(
-        train_pool_df_f4,
-        val_df_f4,
-        test_df_f4,
-        HOLIDAYS,
-    )
-
+def select_recipe(source_model, champion_params, train_pool_df_f4, val_df_f4, save_metrics):
     base_lr = float(champion_params["learning_rate"])
     optimization_candidates = [
         OptimizationSpec("default", learning_rate=base_lr, batch_cap=64, patience=8, clipnorm=None),
@@ -860,7 +790,6 @@ def main() -> None:
         champion_params=champion_params,
         train_pool_df_f4=train_pool_df_f4,
         val_df_f4=val_df_f4,
-        test_df_f4=test_df_f4,
     )
     save_metrics(reference_baseline_summary_df, "stage1_scale_all_minmax_validation_summary.csv")
 
@@ -880,7 +809,6 @@ def main() -> None:
             champion_params=champion_params,
             train_pool_df_f4=train_pool_df_f4,
             val_df_f4=val_df_f4,
-            test_df_f4=test_df_f4,
         )
         candidate_summary = summarize_stage_candidate("stage1_preprocess", summary_df)
         strict_candidate_rows.append(candidate_summary)
@@ -909,7 +837,6 @@ def main() -> None:
             champion_params=champion_params,
             train_pool_df_f4=train_pool_df_f4,
             val_df_f4=val_df_f4,
-            test_df_f4=test_df_f4,
         )
         candidate_summary = summarize_stage_candidate("stage2_fine_tuning", summary_df)
         strict_candidate_rows.append(candidate_summary)
@@ -938,7 +865,6 @@ def main() -> None:
             champion_params=champion_params,
             train_pool_df_f4=train_pool_df_f4,
             val_df_f4=val_df_f4,
-            test_df_f4=test_df_f4,
         )
         candidate_summary = summarize_stage_candidate("stage3_optimization", summary_df)
         strict_candidate_rows.append(candidate_summary)
@@ -967,7 +893,6 @@ def main() -> None:
             champion_params=champion_params,
             train_pool_df_f4=train_pool_df_f4,
             val_df_f4=val_df_f4,
-            test_df_f4=test_df_f4,
         )
         candidate_summary = summarize_stage_candidate("stage4_loss_alignment", summary_df)
         strict_candidate_rows.append(candidate_summary)
@@ -999,11 +924,23 @@ def main() -> None:
         champion_params=champion_params,
         train_pool_df_f4=train_pool_df_f4,
         val_df_f4=val_df_f4,
-        test_df_f4=test_df_f4,
     )
     save_metrics(reference_locked_recipe_summary_df, "reference_scale_all_locked_recipe_validation_summary.csv")
 
-    # Final strict test evaluation.
+    return {
+        "preprocess": asdict(best_preprocess_spec),
+        "fine_tune_strategy": best_fine_tune_strategy,
+        "optimization": asdict(best_optim_spec),
+        "loss": asdict(best_loss_spec),
+    }
+
+
+def evaluate_locked_recipe(source_model, champion_params, blocks, recipe, save_metrics, *, include_practical=False):
+    train_pool_df_f4, val_df_f4, test_df_f4 = blocks
+    best_preprocess_spec = PreprocessSpec(**recipe["preprocess"])
+    best_fine_tune_strategy = recipe["fine_tune_strategy"]
+    best_optim_spec = OptimizationSpec(**recipe["optimization"])
+    best_loss_spec = LossSpec(**recipe["loss"])
     strict_per_window_df, strict_summary_df = evaluate_recipe(
         protocol_name="strict_primary",
         preprocess_spec=best_preprocess_spec,
@@ -1021,6 +958,9 @@ def main() -> None:
     )
     save_metrics(strict_per_window_df, "strict_best_recipe_per_window_test.csv")
     save_metrics(strict_summary_df, "strict_best_recipe_test_summary.csv")
+    print(strict_summary_df.to_string(index=False))
+    if not include_practical:
+        return
 
     # Secondary practical protocol: full-pool continuous feature scaler only.
     practical_preprocess = PreprocessSpec(
@@ -1058,23 +998,45 @@ def main() -> None:
     )
     save_metrics(merged_comparison, "practical_vs_strict_comparison.csv")
 
-    print("\n=== Validation-Selected Best Strict Recipe ===")
-    print(
-        {
-            "Preprocess": best_preprocess_spec.name,
-            "Fine-Tune Strategy": best_fine_tune_strategy,
-            "Optimization": best_optim_spec.name,
-            "Loss Strategy": best_loss_spec.name,
-        }
-    )
-    print("\n=== Strict Candidate Comparison Table ===")
-    print(strict_candidate_df.to_string(index=False))
-    print("\n=== Final Strict Test Summary ===")
-    print(strict_summary_df.to_string(index=False))
-    print("\n=== Practical Secondary Protocol Summary ===")
-    print(practical_summary_df.to_string(index=False))
-    print("\n=== Practical vs Strict Delta ===")
-    print(merged_comparison.to_string(index=False))
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("phase", choices=("select", "evaluate"))
+    parser.add_argument("--source-checkpoint", type=Path, required=True)
+    parser.add_argument("--source-manifest", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--recipe", type=Path, help="Locked JSON recipe from a separate selection run")
+    parser.add_argument("--include-practical", action="store_true")
+    args = parser.parse_args()
+    evaluating = args.phase == "evaluate"
+    if evaluating != (args.recipe is not None) or (args.include_practical and not evaluating):
+        parser.error("Supply --recipe and optionally --include-practical only for evaluation.")
+    archived = PROJECT_ROOT / "outputs" / "metrics"
+    if args.output_dir.resolve() == archived.resolve():
+        parser.error("Use a new output directory to preserve the archived submission metrics.")
+
+    enable_mps_acceleration()
+    set_all_seeds(42)
+    source, params, source_sha = load_source_champion(args.source_checkpoint, args.source_manifest)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+
+    def save_metrics(data, filename):
+        data.to_csv(args.output_dir / filename, index=False)
+
+    if evaluating:
+        recipe = json.loads(args.recipe.read_text())
+        if recipe["source_checkpoint_sha256"] != source_sha:
+            raise ValueError("The locked recipe refers to a different source checkpoint")
+        evaluate_locked_recipe(
+            source, params, load_floor4(include_test=True), recipe, save_metrics,
+            include_practical=args.include_practical,
+        )
+    else:
+        pool, validation = load_floor4(include_test=False)
+        recipe = select_recipe(source, params, pool, validation, save_metrics)
+        recipe["source_checkpoint_sha256"] = source_sha
+        recipe["selected_by"] = "mean_transfer_validation_rmse"
+        (args.output_dir / "locked_recipe.json").write_text(json.dumps(recipe, indent=2) + "\n")
 
 
 if __name__ == "__main__":

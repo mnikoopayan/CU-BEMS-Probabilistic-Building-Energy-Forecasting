@@ -1,0 +1,56 @@
+{
+  "global_top10": [
+    "Total_kWh",
+    "Hour_cos",
+    "Hour_sin",
+    "IsWeekend",
+    "Indoor_Lux_Avg",
+    "Indoor_Temp_mask",
+    "IsHoliday",
+    "WeekOfYear_sin",
+    "Indoor_Lux_mask",
+    "Month_sin"
+  ],
+  "local_largest": [
+    [
+      "Hour_cos",
+      -8.016657588956887
+    ],
+    [
+      "Hour_sin",
+      -6.637450021109713
+    ],
+    [
+      "Indoor_Temp_mask",
+      -2.130418322542301
+    ],
+    [
+      "Total_kWh",
+      -1.2787443329332653
+    ],
+    [
+      "Indoor_Lux_Avg",
+      0.8055523231238371
+    ],
+    [
+      "Indoor_Lux_mask",
+      0.7224465994691445
+    ],
+    [
+      "WeekOfYear_sin",
+      0.6315247685391578
+    ],
+    [
+      "Month_sin",
+      -0.48207724236896965
+    ],
+    [
+      "IsWeekend",
+      0.29275528262720163
+    ],
+    [
+      "Indoor_Temp_Avg",
+      0.22046546626058824
+    ]
+  ]
+}

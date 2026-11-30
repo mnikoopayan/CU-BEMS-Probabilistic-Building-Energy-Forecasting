@@ -1,0 +1,212 @@
+[
+  {
+    "floor": 6,
+    "power_channels": 17,
+    "power_missing_cells": 27558,
+    "weather_timezone": "UTC",
+    "building_timezone": "Asia/Bangkok",
+    "partitions": {
+      "train": {
+        "hours": 8040,
+        "from": "2018-07-01 00:00:00",
+        "through": "2019-05-31 23:00:00",
+        "power_ffill_cells": 19634,
+        "power_bfill_cells": 0,
+        "power_bfill_hours": 0,
+        "power_bfill_after_hour_close": 0,
+        "weather_fill_cells": 0,
+        "weather_missing_hours": 0,
+        "lookbacks_at_max_horizon_1": {
+          "power": {
+            "windows": 8016,
+            "affected": 0,
+            "lookback_slots_after_issuance": 0,
+            "lookback_slots_at_issuance": 0
+          },
+          "weather": {
+            "windows": 8016,
+            "affected": 8016,
+            "lookback_slots_after_issuance": 48096,
+            "lookback_slots_at_issuance": 8016
+          }
+        },
+        "lookbacks_at_max_horizon_24": {
+          "power": {
+            "windows": 7993,
+            "affected": 0,
+            "lookback_slots_after_issuance": 0,
+            "lookback_slots_at_issuance": 0
+          },
+          "weather": {
+            "windows": 7993,
+            "affected": 7993,
+            "lookback_slots_after_issuance": 47958,
+            "lookback_slots_at_issuance": 7993
+          }
+        }
+      },
+      "validation": {
+        "hours": 1723,
+        "from": "2019-06-01 00:00:00",
+        "through": "2019-08-11 18:00:00",
+        "power_ffill_cells": 5673,
+        "power_bfill_cells": 0,
+        "power_bfill_hours": 0,
+        "power_bfill_after_hour_close": 0,
+        "weather_fill_cells": 0,
+        "weather_missing_hours": 0,
+        "lookbacks_at_max_horizon_1": {
+          "power": {
+            "windows": 1699,
+            "affected": 0,
+            "lookback_slots_after_issuance": 0,
+            "lookback_slots_at_issuance": 0
+          },
+          "weather": {
+            "windows": 1699,
+            "affected": 1699,
+            "lookback_slots_after_issuance": 10194,
+            "lookback_slots_at_issuance": 1699
+          }
+        },
+        "lookbacks_at_max_horizon_24": {
+          "power": {
+            "windows": 1676,
+            "affected": 0,
+            "lookback_slots_after_issuance": 0,
+            "lookback_slots_at_issuance": 0
+          },
+          "weather": {
+            "windows": 1676,
+            "affected": 1676,
+            "lookback_slots_after_issuance": 10056,
+            "lookback_slots_at_issuance": 1676
+          }
+        }
+      },
+      "test": {
+        "hours": 1723,
+        "from": "2019-08-11 19:00:00",
+        "through": "2019-10-22 13:00:00",
+        "power_ffill_cells": 2251,
+        "power_bfill_cells": 0,
+        "power_bfill_hours": 0,
+        "power_bfill_after_hour_close": 0,
+        "weather_fill_cells": 0,
+        "weather_missing_hours": 0,
+        "lookbacks_at_max_horizon_1": {
+          "power": {
+            "windows": 1699,
+            "affected": 0,
+            "lookback_slots_after_issuance": 0,
+            "lookback_slots_at_issuance": 0
+          },
+          "weather": {
+            "windows": 1699,
+            "affected": 1699,
+            "lookback_slots_after_issuance": 10194,
+            "lookback_slots_at_issuance": 1699
+          }
+        },
+        "lookbacks_at_max_horizon_24": {
+          "power": {
+            "windows": 1676,
+            "affected": 0,
+            "lookback_slots_after_issuance": 0,
+            "lookback_slots_at_issuance": 0
+          },
+          "weather": {
+            "windows": 1676,
+            "affected": 1676,
+            "lookback_slots_after_issuance": 10056,
+            "lookback_slots_at_issuance": 1676
+          }
+        }
+      }
+    }
+  },
+  {
+    "floor": 4,
+    "power_channels": 17,
+    "power_missing_cells": 1154770,
+    "weather_timezone": "UTC",
+    "building_timezone": "Asia/Bangkok",
+    "partitions": {
+      "train": {
+        "hours": 9223,
+        "from": "2018-07-01 00:00:00",
+        "through": "2019-07-20 06:00:00",
+        "power_ffill_cells": 1134321,
+        "power_bfill_cells": 0,
+        "power_bfill_hours": 0,
+        "power_bfill_after_hour_close": 0,
+        "weather_fill_cells": 0,
+        "weather_missing_hours": 0,
+        "lookbacks_at_max_horizon_1": {
+          "power": {
+            "windows": 9199,
+            "affected": 0,
+            "lookback_slots_after_issuance": 0,
+            "lookback_slots_at_issuance": 0
+          },
+          "weather": {
+            "windows": 9199,
+            "affected": 9199,
+            "lookback_slots_after_issuance": 55194,
+            "lookback_slots_at_issuance": 9199
+          }
+        }
+      },
+      "validation": {
+        "hours": 1976,
+        "from": "2019-07-20 07:00:00",
+        "through": "2019-10-10 14:00:00",
+        "power_ffill_cells": 2463,
+        "power_bfill_cells": 0,
+        "power_bfill_hours": 0,
+        "power_bfill_after_hour_close": 0,
+        "weather_fill_cells": 0,
+        "weather_missing_hours": 0,
+        "lookbacks_at_max_horizon_1": {
+          "power": {
+            "windows": 1952,
+            "affected": 0,
+            "lookback_slots_after_issuance": 0,
+            "lookback_slots_at_issuance": 0
+          },
+          "weather": {
+            "windows": 1952,
+            "affected": 1952,
+            "lookback_slots_after_issuance": 11712,
+            "lookback_slots_at_issuance": 1952
+          }
+        }
+      },
+      "test": {
+        "hours": 1977,
+        "from": "2019-10-10 15:00:00",
+        "through": "2019-12-31 23:00:00",
+        "power_ffill_cells": 17986,
+        "power_bfill_cells": 0,
+        "power_bfill_hours": 0,
+        "power_bfill_after_hour_close": 0,
+        "weather_fill_cells": 0,
+        "weather_missing_hours": 0,
+        "lookbacks_at_max_horizon_1": {
+          "power": {
+            "windows": 1953,
+            "affected": 0,
+            "lookback_slots_after_issuance": 0,
+            "lookback_slots_at_issuance": 0
+          },
+          "weather": {
+            "windows": 1953,
+            "affected": 1953,
+            "lookback_slots_after_issuance": 11718,
+            "lookback_slots_at_issuance": 1953
+          }
+        }
+      }
+    }
+  }
+]

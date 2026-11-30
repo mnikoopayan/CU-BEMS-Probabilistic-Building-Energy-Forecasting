@@ -1,0 +1,16 @@
+[
+  {
+    "Model": "LSTM",
+    "Seed": 45,
+    "Mean Pinball Loss (kWh)": 0.606033483620988,
+    "RMSE (kWh)": 4.078216220320043,
+    "MAE (kWh)": 2.2311897946953687,
+    "R-squared": 0.98222968900826,
+    "CV(RMSE) (%)": 18.34555424558884,
+    "PICP (%)": 87.58092995879929,
+    "MPIW (kWh)": 8.639215469360352,
+    "Epochs": 58,
+    "Inference Time (s)": 2.268165959001635,
+    "Input policy": "BEMS and calendar, constant weather slots"
+  }
+]

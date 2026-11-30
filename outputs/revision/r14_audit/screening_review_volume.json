@@ -1,0 +1,17 @@
+{
+  "test_hours": 1699,
+  "flagged_hours": 154,
+  "flag_rate_pct": 9.064155385520895,
+  "above_upper": 84,
+  "below_lower": 70,
+  "episodes": 110,
+  "single_hour_episodes": 84,
+  "longest_episode_hours": 6,
+  "exceedance_hours_by_kwh": {
+    "0 < x <= 1": 91,
+    "1 < x <= 5": 45,
+    "x > 5": 18
+  },
+  "mean_exceedance_kwh": 1.9973978092051177,
+  "max_exceedance_kwh": 14.93180499267578
+}
